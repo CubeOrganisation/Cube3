@@ -23,6 +23,8 @@ uv run pytest            # tests
 uv run ruff check .      # lint
 uv run black .           # formatage
 uv run cz commit         # assistant de message de commit
+uv run pre-commit run gitleaks --all-files   # recherche de secrets dans les fichiers
+gitleaks git -v                              # recherche de secrets dans tout l'historique (gitleaks installé sur le poste)
 ```
 
 ## Qualité et conventions
@@ -42,6 +44,7 @@ uv run cz commit         # assistant de message de commit
 | Documentation du code | Ruff (règles `D`, style Google) | `pyproject.toml` |
 | Complexité maximale (10) | Ruff (règles `C90`) | `pyproject.toml` |
 | Failles des dépendances | pip-audit (CI) | `.github/workflows/ci.yml` |
+| Détection des secrets | gitleaks (pre-commit et CI), Secret Protection GitHub | `.pre-commit-config.yaml`, `.github/workflows/ci.yml` |
 ## Branches
 
 - `main` : versions stables
