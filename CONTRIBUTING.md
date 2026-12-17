@@ -77,6 +77,22 @@ Une tâche est terminée quand :
 - [ ] la PR est relue, approuvée et ses conversations sont résolues ;
 - [ ] la documentation (README, CONTRIBUTING) est à jour si besoin ;
 - [ ] l'issue liée est fermée (`Closes #N`).
+- [ ] aucun secret dans le code ni dans la configuration (gitleaks vert) ;
+
+## Secrets
+
+Aucun secret (mot de passe, jeton d'API, clé privée, chaîne de connexion) ne doit être commité.
+
+- Les secrets de la CI vont dans **Settings → Secrets and variables → Actions** ; en local, dans un fichier `.env` ignoré par Git.
+- **gitleaks** bloque tout commit contenant un secret (hook pre-commit) et fait échouer la CI s'il en trouve un.
+- Faux positif (donnée de test) : ajouter `# gitleaks:allow` en fin de ligne, ou une exception dans `.gitleaks.toml`.
+- Secret commité par erreur : le **révoquer et le changer immédiatement**, puis prévenir l'équipe. Le retirer du code ne suffit pas : le dépôt est public et l'historique reste lisible.
+
+Analyse complète de l'historique (gitleaks installé sur le poste) :
+
+```bash
+gitleaks git -v
+```
 
 ## 3. Commits standardisés (Conventional Commits)
 

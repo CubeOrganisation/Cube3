@@ -21,6 +21,9 @@ jobs:
       - name: Installer les dépendances
         run: uv sync --locked
 
+      - name: Recherche de secrets (gitleaks)
+        run: uv run pre-commit run gitleaks --all-files
+
       - name: Audit des dépendances (pip-audit)
         run: |
           uv export --format requirements-txt --no-emit-project -o requirements-audit.txt
