@@ -1,7 +1,7 @@
 # Hooks exécutés automatiquement par Git
 # Installation (une fois par poste) :
-#   pip install commitizen pre-commit
-#    install --hook-type commit-msg --hook-type pre-commit --hook-type pre-push
+#   uv run pre-commit install
+# (installe les hooks pre-commit, commit-msg et pre-push grâce à default_install_hook_types)
 default_install_hook_types: [pre-commit, commit-msg, pre-push]
 
 repos:
