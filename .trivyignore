@@ -1,0 +1,6 @@
+# Exceptions Trivy : une CVE par ligne, toujours justifiée (Jour 1, « le piège des faux positifs »)
+# Format du commentaire : raison · qui · date de décision · date de revue
+# Exemple :
+# Fonction vulnérable jamais appelée · JOJOK · 2026-12-18 · revue le 2027-03-18
+# CVE-AAAA-NNNNN
+--ignorefile /src/.trivyignore
