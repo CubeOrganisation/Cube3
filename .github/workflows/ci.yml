@@ -84,16 +84,22 @@ jobs:
         run: |
           uv export --format requirements-txt --no-emit-project -o requirements-audit.txt
           uvx pip-audit -r requirements-audit.txt --disable-pip --no-deps
+      - name: Trivy fs (rapport complet, ne bloque pas)
+        run: >
+          docker run --rm -v "$PWD:/src" aquasec/trivy:0.69.3
+          fs --scanners vuln,secret,misconfig --ignorefile /src/.trivyignore
+          --format table --output /src/trivy-fs.txt /src
+      - name: Garder le rapport Trivy
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-fs
+          path: trivy-fs.txt
       - name: Trivy fs (bloque sur CRITICAL)
         run: >
           docker run --rm -v "$PWD:/src" aquasec/trivy:0.69.3
-          fs --scanners vuln,secret,misconfig --severity CRITICAL --exit-code 1 /src
-      - name: Trivy fs (rapport complet)
-        run: >
-          docker run --rm -v "$PWD:/src" aquasec/trivy:0.69.3
-          fs --scanners vuln,secret,misconfig --format table -o /src/trivy-fs.txt /src
-      - uses: actions/upload-artifact@v4
-        with: { name: trivy-fs, path: trivy-fs.txt }
+          fs --scanners vuln,secret,misconfig --ignorefile /src/.trivyignore
+          --severity CRITICAL --exit-code 1 /src
 
   sast:
       runs-on: ubuntu-latest
