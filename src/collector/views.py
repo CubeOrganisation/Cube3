@@ -14,4 +14,4 @@ def health(request: HttpRequest) -> JsonResponse:
     Returns:
         Une réponse JSON ``{"status": "ok"}``.
     """
-    return JsonResponse({"status": "ok"})
+    return JsonResponse({"status": "ko"})
