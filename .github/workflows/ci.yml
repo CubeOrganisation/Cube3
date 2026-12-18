@@ -86,7 +86,7 @@ jobs:
           uvx pip-audit -r requirements-audit.txt --disable-pip --no-deps
       - name: Trivy fs (bloque sur CRITICAL)
         run: >
-          docker run --rm -v "$PWD:/src" aquasec/trivy:latest
+          docker run --rm -v "$PWD:/src" aquasec/trivy:0.69.3
           fs --scanners vuln,secret,misconfig --severity CRITICAL --exit-code 1 /src
       - name: Trivy fs (rapport complet)
         run: >
