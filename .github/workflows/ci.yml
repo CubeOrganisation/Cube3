@@ -46,38 +46,85 @@ on:
     branches: [dev, main]
   push:
     branches: [dev]
-  workflow_call:          # permet à cd.yml de rejouer toute la CI
+  workflow_call: # permet à cd.yml de rejouer toute la CI (étape 10)
 
 permissions:
-  contents: read          # moindre privilège par défaut (Jour 3, risques de l'automatisation)
+  contents: read # moindre privilège par défaut
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  lint:      # ruff, black, cz check (sur PR)
-    - name: Lint (ruff)
-      run: uv run ruff check .
-    - name: Formatage (black)
-      run: uv run black --check .
-    - name: Messages de commit
-      if: github.event_name == 'pull_request'
-      run: uv run cz check --rev-range origin/${{ github.base_ref }}..HEAD
-  typecheck: # mypy (étape 3)
-  tests:     # pytest + couverture (étape 3)
-        - name: Tests
-          run: uv run pytest
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # nécessaire pour cz check sur la plage de commits
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Installer les dépendances
+        run: uv sync --locked
+      - name: Lint (ruff)
+        run: uv run ruff check .
+      - name: Formatage (black)
+        run: uv run black --check .
+      - name: Messages de commit (commitizen)
+        if: github.event_name == 'pull_request'
+        run: uv run cz check --rev-range origin/${{ github.base_ref }}..HEAD
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Installer les dépendances
+        run: uv sync --locked
+      - name: Typage (mypy)
+        run: uv run mypy
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Installer les dépendances
+        run: uv sync --locked
+      - name: Tests et couverture (pytest)
+        run: uv run pytest --cov-report=xml
+      - name: Garder le rapport de couverture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: couverture
+          path: coverage.xml
+
   secrets:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # tout l'historique, pas seulement le dernier commit
+          fetch-depth: 0 # tout l'historique, pas seulement le dernier commit
       - name: Gitleaks
         run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.0 git /repo --redact -v
-  sast:      # semgrep (étape 4)
-  sca:       # pip-audit + trivy fs (étape 5)
-  dockerfile: # hadolint (étape 6)
-  build:     # needs: tous les jobs ci-dessus (étape 7)
-  preprod:   # needs: build (étape 8)
+
+  sca:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Audit des dépendances (pip-audit)
+        run: |
+          uv export --format requirements-txt --no-emit-project -o requirements-audit.txt
+          uvx pip-audit -r requirements-audit.txt --disable-pip --no-deps
+
+  # Jobs à ajouter aux étapes suivantes :
+  # sast (étape 4), dockerfile (étape 6), build (étape 7), preprod (étape 8)
