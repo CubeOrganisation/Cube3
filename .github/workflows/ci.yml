@@ -110,5 +110,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: semgrep scan --config p/python --config p/owasp-top-ten --error
 
+  dockerfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lint du Dockerfile (Hadolint, bloque sur error)
+        run: docker run --rm -i hadolint/hadolint:v2.17.0 hadolint --failure-threshold error - < Dockerfile
+
   # Jobs à ajouter aux étapes suivantes :
-  # sast (étape 4), dockerfile (étape 6), build (étape 7), preprod (étape 8)
+  # build (étape 7), preprod (étape 8)

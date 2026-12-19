@@ -12,7 +12,7 @@ for BRANCH in main dev; do
     --input - <<'JSON'
 {
   "required_status_checks": {
-   "strict": true, "contexts": ["lint", "typecheck", "tests", "secrets", "sca", "sast"]
+   "strict": true, "contexts": ["lint", "typecheck", "tests", "secrets", "sca", "sast", "dockerfile"]
    },
   "enforce_admins": true,
   "required_pull_request_reviews": {
