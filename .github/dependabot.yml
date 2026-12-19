@@ -8,6 +8,8 @@ updates:
       time: "08:00"
       timezone: "Europe/Paris"
     target-branch: "dev"
+    cooldown:
+      default-days: 7
     groups:
       dependances-python:
         patterns: ["*"]
@@ -23,6 +25,8 @@ updates:
       time: "08:00"
       timezone: "Europe/Paris"
     target-branch: "dev"
+    cooldown:
+      default-days: 7
     groups:
       actions-github:
         patterns: ["*"]
