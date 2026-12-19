@@ -42,3 +42,12 @@ repos:
     rev: v8.30.0
     hooks:
       - id: gitleaks
+
+  # Vérifie le Dockerfile avec la même version de Hadolint que la CI (Docker Desktop doit tourner)
+  - repo: local
+    hooks:
+      - id: hadolint
+        name: Hadolint (Dockerfile)
+        language: docker_image
+        entry: hadolint/hadolint:v2.17.0 hadolint --failure-threshold error
+        types: [dockerfile]
