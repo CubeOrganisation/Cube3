@@ -117,5 +117,91 @@ jobs:
       - name: Lint du Dockerfile (Hadolint, bloque sur error)
         run: docker run --rm -i hadolint/hadolint:v2.17.0 hadolint --failure-threshold error - < Dockerfile
 
-  # Jobs à ajouter aux étapes suivantes :
-  # build (étape 7), preprod (étape 8)
+  # ---------------------------------------------------------------
+  # Build stage : construire une fois, déployer partout (étape 7)
+  # ---------------------------------------------------------------
+  build:
+    needs: [lint, typecheck, tests, secrets, sca, sast, dockerfile] # seulement si tout est vert
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # publier l'image dans ghcr.io (droit donné à ce job seulement)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Nom de l'image (ghcr.io/<org>/<dépôt>:<sha du commit>)
+        id: meta
+        env:
+          REPO: ${{ github.repository }}
+        run: echo "image=ghcr.io/${REPO,,}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Construire l'image
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: >
+          docker build
+          --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          --label "org.opencontainers.image.revision=${GITHUB_SHA}"
+          -t "$IMAGE" .
+
+      - name: Trivy image (rapport complet, ne bloque pas)
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          -v "$HOME/.cache/trivy:/root/.cache/trivy" -v "$PWD:/out"
+          aquasec/trivy:0.77.0 image --format table --output /out/trivy-image.txt "$IMAGE"
+
+      - name: SBOM de l'image (CycloneDX)
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          -v "$HOME/.cache/trivy:/root/.cache/trivy" -v "$PWD:/out"
+          aquasec/trivy:0.77.0 image --format cyclonedx --output /out/sbom.cdx.json "$IMAGE"
+
+      - name: Garder le rapport et le SBOM
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-${{ github.sha }}
+          path: |
+            trivy-image.txt
+            sbom.cdx.json
+
+      - name: Trivy image (bloque sur CRITICAL)
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          -v "$HOME/.cache/trivy:/root/.cache/trivy"
+          aquasec/trivy:0.77.0 image --severity CRITICAL --exit-code 1 "$IMAGE"
+
+      - name: Publier l'image sur ghcr.io (push sur dev uniquement, jamais sur une PR)
+        if: github.event_name == 'push'
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+
+  preprod:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: preprod
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with: { name: image }
+      - run: docker load -i image.tar
+      - name: Démarrer la préprod
+        run: IMAGE=${{ needs.build.outputs.image }} docker compose up -d --wait
+      - name: Smoke test
+        run: curl --fail --retry 10 --retry-delay 3 --retry-all-errors http://localhost:8000/health
+      - name: ZAP baseline
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: http://localhost:8000
+          allow_issue_writing: false   # pas de ticket auto, le rapport suffit
+          fail_action: true            # rouge si ZAP lève un FAIL
