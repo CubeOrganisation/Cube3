@@ -126,6 +126,8 @@ jobs:
     permissions:
       contents: read
       packages: write # publier l'image dans ghcr.io (droit donné à ce job seulement)
+    outputs:
+      image: ${{ steps.meta.outputs.image }} # transmis au job preprod
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -177,6 +179,18 @@ jobs:
           -v "$HOME/.cache/trivy:/root/.cache/trivy"
           aquasec/trivy:0.77.0 image --severity CRITICAL --exit-code 1 "$IMAGE"
 
+      - name: Sauvegarder l'image testée (pour la préprod)
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: docker save "$IMAGE" -o image.tar
+
+      - name: Transmettre l'image au job preprod
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image
+          path: image.tar
+          retention-days: 1 # artefact temporaire, l'image durable est sur ghcr.io
+
       - name: Publier l'image sur ghcr.io (push sur dev uniquement, jamais sur une PR)
         if: github.event_name == 'push'
         env:
@@ -186,22 +200,46 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE"
 
+  # ---------------------------------------------------------------
+  # Préprod : déployer l'image testée et l'attaquer avec ZAP (étape 8)
+  # ---------------------------------------------------------------
   preprod:
     needs: build
     runs-on: ubuntu-latest
     environment: preprod
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
-        with: { name: image }
-      - run: docker load -i image.tar
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Récupérer l'image construite par le job build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: image
+
+      - name: Charger l'image (la même, pas de rebuild)
+        run: docker load -i image.tar
+
       - name: Démarrer la préprod
-        run: IMAGE=${{ needs.build.outputs.image }} docker compose up -d --wait
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+        run: docker compose up -d --no-build --wait
+
       - name: Smoke test
         run: curl --fail --retry 10 --retry-delay 3 --retry-all-errors http://localhost:8000/health
-      - name: ZAP baseline
-        uses: zaproxy/action-baseline@v0.14.0
+
+      - name: ZAP baseline (DAST)
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
         with:
           target: http://localhost:8000
-          allow_issue_writing: false   # pas de ticket auto, le rapport suffit
-          fail_action: true            # rouge si ZAP lève un FAIL
+          docker_name: ghcr.io/zaproxy/zaproxy:2.16.1@sha256:7840969c7c9fead565bf9734b12f49f6886db90b1d35b1f74d79710bbd081dab
+          rules_file_name: .zap/zap-rules.tsv # règles passées en FAIL (bloquantes)
+          cmd_options: -I # les WARN restent dans le rapport sans bloquer
+          allow_issue_writing: false # pas de ticket auto, le rapport suffit
+          fail_action: true # rouge si une règle FAIL est levée
+
+      - name: Logs de l'application en cas d'échec
+        if: failure()
+        run: docker compose logs
+
+      - name: Arrêter la préprod
+        if: always()
+        run: docker compose down

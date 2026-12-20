@@ -1,7 +1,7 @@
 services:
   app:
     build: .
-    image: collector:local
+    image: ${IMAGE:-collector:local} # en CI : l'image testée par le job build
     ports:
       - "8000:8000"
     environment:
