@@ -1,3 +1,18 @@
+## v0.2.0 (2026-12-25)
+
+### Feat
+
+- créer le squelette Django avec la route /health et ses tests
+
+### Fix
+
+- retire -force synchro CL et GH
+
+### Refactor
+
+- gitleaks maj
+- step 0 ci.yml adaptation
+
 ## v0.1.2 (2026-12-17)
 
 ### Fix
