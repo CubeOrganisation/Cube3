@@ -1,0 +1,77 @@
+name: Promouvoir dev vers main
+
+# Bouton manuel : onglet Actions → « Promouvoir dev vers main » → Run workflow (sur dev)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read # le GITHUB_TOKEN ne sert qu'à lire ; les écritures passent par RELEASE_TOKEN
+
+concurrency:
+  group: promote
+  cancel-in-progress: false # deux promotions ne doivent jamais tourner en même temps
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/dev' # on ne promeut que dev
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # lire le résultat de la CI de dev
+    steps:
+      - name: Vérifier que la CI de ce commit de dev est verte
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          conclusion=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=dev&event=push&head_sha=${GITHUB_SHA}&per_page=1" \
+            --jq '.workflow_runs[0].conclusion // "absente"')
+          echo "CI de dev sur ${GITHUB_SHA} : ${conclusion}"
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::La CI de dev n'est pas verte (${conclusion}) : promotion refusée."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tout l'historique et les tags : Commitizen en a besoin
+          token: ${{ secrets.RELEASE_TOKEN }} # pour pousser la branche release
+
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: true
+
+      - name: Installer les dépendances
+        run: uv sync --locked
+
+      - name: Calculer la prochaine version (Commitizen)
+        id: version
+        run: |
+          next=$(uv run cz bump --get-next) || {
+            echo "::error::Aucun commit feat/fix depuis la dernière version : rien à livrer."
+            exit 1
+          }
+          echo "Prochaine version : ${next}"
+          echo "next=${next}" >> "$GITHUB_OUTPUT"
+
+      - name: Créer la branche release et la version
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "release/${NEXT}"
+          uv run cz bump --yes # pyproject.toml + uv.lock + CHANGELOG.md, commit « bump: ... »
+          git push origin "release/${NEXT}" # la branche seulement : le tag sera posé après la prod (étape 10)
+
+      - name: Ouvrir la PR vers main
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }} # avec le GITHUB_TOKEN, la PR ne déclencherait pas la CI
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/pulls" \
+            -f title="chore(release): ${NEXT}" \
+            -f head="release/${NEXT}" \
+            -f base=main \
+            -f body="Promotion de dev (${GITHUB_SHA}) vers main, version ${NEXT}. CHANGELOG mis à jour par Commitizen. À fusionner en « Create a merge commit »." \
+            --jq '.html_url'

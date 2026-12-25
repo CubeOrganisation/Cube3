@@ -1,0 +1,19 @@
+# Tout ce qui ne sert pas à faire tourner l'appli reste hors de l'image
+.git
+.github
+.gitlab-ci.yml
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+coverage.xml
+tests
+scripts
+db.sqlite3
+.env
+*.md
+.idea
+.claude
