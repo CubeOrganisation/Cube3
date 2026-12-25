@@ -1,0 +1,9 @@
+# Règles ZAP passées en FAIL : si l'une d'elles réapparaît, la préprod est rouge.
+# Format : id<TAB>IGNORE|INFO|WARN|FAIL<TAB>(nom). Les autres règles restent en WARN (rapport seulement).
+10010	FAIL	(Cookie No HttpOnly Flag)
+10020	FAIL	(Anti-clickjacking Header)
+10021	FAIL	(X-Content-Type-Options Header Missing)
+10023	FAIL	(Information Disclosure - Debug Error Messages)
+10037	FAIL	(Server Leaks Information via X-Powered-By)
+10055	FAIL	(CSP)
+10038	WARN	(CSP Header Not Set : à corriger plus tard)

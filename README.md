@@ -1,6 +1,6 @@
 # Cube3
 
-Description du projet en deux phrases.
+Collector.shop est la future plateforme de vente d'objets de collection entre particuliers de la start-up Collector, avec paiement sécurisé, chat, notifications et détection de fraude. Ce dépôt porte la démarche DevSecOps de notre groupe (Cube 3) : un service démonstrateur, ses tests et les pipelines CI/CD qui le vérifient, le construisent et le déploient sur Kubernetes.
 
 ## Prérequis
 
@@ -13,7 +13,8 @@ Description du projet en deux phrases.
 git clone <url-du-depot>
 cd Cube3
 uv sync                      # crée .venv avec Python 3.13 et les dépendances
-uv run pre-commit install    # active les vérifications à chaque commit
+uv run pre-commit install --hook-type pre-commit --hook-type commit-msg --hook-type pre-push
+                             # active les vérifications au commit, sur le message et avant le push
 ```
 
 ## Commandes utiles
@@ -36,12 +37,15 @@ uv run cz commit         # assistant de message de commit
 | Messages de commit | Conventional Commits, Commitizen | `.cz.toml` |
 | Vérifications avant commit | pre-commit | `.pre-commit-config.yaml` |
 | Intégration continue | GitHub Actions | `.github/workflows/ci.yml` |
+| Releases automatiques | GitHub Actions | `.github/workflows/release.yml` |
+| Mises à jour des dépendances | Dependabot | `.github/dependabot.yml` |
 | Style d'édition | EditorConfig | `.editorconfig` |
 | Fins de ligne (LF) | Git | `.gitattributes` |
 | Versions | SemVer, tags `vX.Y.Z` | `.cz.toml` |
 | Documentation du code | Ruff (règles `D`, style Google) | `pyproject.toml` |
 | Complexité maximale (10) | Ruff (règles `C90`) | `pyproject.toml` |
 | Failles des dépendances | pip-audit (CI) | `.github/workflows/ci.yml` |
+
 ## Branches
 
 - `main` : versions stables
