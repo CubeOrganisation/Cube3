@@ -144,8 +144,14 @@ La release est automatisée : on ne lance plus `cz bump` ni `git push` de tag à
 3. Sur cette PR, la CI complète tourne (contrôles, build, préprod, ZAP). Un relecteur l'approuve, puis on fusionne en **Create a merge commit** (pas de squash).
 4. Le push sur `main` déclenche `cd.yml` : toute la CI est rejouée sur `main`, puis le job **production** attend une approbation. Un membre autre que celui qui a lancé la release clique sur *Review deployments* → **Approve**.
 5. Après approbation, `cd.yml` ajoute le tag `vX.Y.Z` à l'image testée (même digest), la signe avec Cosign, puis crée le tag et la release GitHub (SBOM et rapport Trivy joints).
-6. Synchroniser `main` vers `dev` :
-   - sur GitHub, *New pull request* avec `base: dev` ← `compare: main`, titre `chore: report de la release X.Y.Z dans dev` ;
+6. Synchroniser `main` vers `dev`, en passant par une branche de synchro : une PR directe `main` → `dev` reste bloquée dès que `dev` a avancé, car *Update branch* devrait pousser sur `main`, qui est protégée.
+   ```bash
+   git fetch origin
+   git switch -c chore/sync-main-dev-X.Y.Z origin/dev
+   git merge origin/main
+   git push -u origin chore/sync-main-dev-X.Y.Z
+   ```
+   - sur GitHub, PR `chore/sync-main-dev-X.Y.Z` → `dev`, titre `chore: report de la release X.Y.Z dans dev` ;
    - CI verte, approbation, fusion en **Create a merge commit** ;
    - en local : `git switch dev && git pull`, puis `git fetch --prune --tags`.
 
