@@ -1,0 +1,92 @@
+# .gitlab-ci.yml : même travail que le job "quality" de .github/workflows/ci.yml
+# À placer à la racine du dépôt (à côté de pyproject.toml), sous le nom .gitlab-ci.yml
+
+# Mêmes déclencheurs que ci.yml : push sur dev/main et merge requests vers dev/main
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && ($CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main")
+    - if: $CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "main"
+
+stages:
+  - test        # obligatoire : les modèles SAST et Secret Detection de GitLab tournent dans "test"
+  - securite
+
+variables:
+  GIT_DEPTH: "0"            # tout l'historique (équivalent de fetch-depth: 0), utile pour gitleaks et cz
+  UV_LINK_MODE: copy        # recommandé par la doc uv pour GitLab
+  UV_CACHE_DIR: .uv-cache
+
+# Modèle commun à tous les jobs Python (équivalent de setup-uv + cache)
+.uv:
+  image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+  cache:
+    - key:
+        files:
+          - uv.lock
+      paths:
+        - $UV_CACHE_DIR
+  before_script:
+    - uv sync --locked
+  after_script:
+    - uv cache prune --ci
+
+# ---------- Qualité (stage test) ----------
+lint:
+  extends: .uv
+  stage: test
+  script:
+    - uv run ruff check .
+    - uv run black --check .
+
+tests:
+  extends: .uv
+  stage: test
+  script:
+    - uv run pytest
+
+commits:
+  extends: .uv
+  stage: test
+  # Comme sur GitHub : seulement sur les merge requests (équivalent des pull requests)
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - apt-get update -qq && apt-get install -y -qq git > /dev/null
+    - git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - uv run cz check --rev-range "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME..HEAD"
+
+# ---------- Sécurité (mêmes outils que sur GitHub) ----------
+dependances:
+  extends: .uv
+  stage: securite
+  script:
+    - uv export --format requirements-txt --no-emit-project -o requirements-audit.txt
+    - uvx pip-audit -r requirements-audit.txt --disable-pip --no-deps
+
+secrets-gitleaks:
+  stage: securite
+  image:
+    name: zricethezav/gitleaks:latest
+    entrypoint: [""]
+  script:
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - gitleaks git --redact --verbose .
+  # Variante identique à GitHub (via pre-commit) : remplacer ce job par
+  #   extends: .uv
+  #   script: [apt-get update -qq && apt-get install -y -qq git, uv run pre-commit run gitleaks --all-files]
+
+# À activer plus tard, quand le Dockerfile existera (même outil que côté GitHub)
+# trivy:
+#   stage: securite
+#   image:
+#     name: aquasec/trivy:latest
+#     entrypoint: [""]
+#   script:
+#     - trivy fs --exit-code 1 --severity HIGH,CRITICAL .
+
+# ---------- Bonus : scanners intégrés de GitLab (gratuits) ----------
+# Ils ajoutent les jobs "semgrep-sast" et "secret_detection" dans le stage test.
+# En offre Free, le résultat est un rapport JSON à télécharger (pas d'onglet Sécurité).
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml

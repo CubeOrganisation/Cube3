@@ -1,0 +1,38 @@
+# .github/workflows/sync-gitlab.yml
+# Recopie chaque push GitHub vers le projet GitLab, ce qui déclenche le pipeline GitLab.
+name: Synchro GitLab
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-gitlab-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  push-vers-gitlab:
+    runs-on: ubuntu-latest
+    # Dependabot n'a pas accès aux secrets : on saute ses branches
+    if: github.actor != 'dependabot[bot]'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Pousser vers GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITLAB_PROJECT: ${{ vars.GITLAB_PROJECT }}   # ex. mon-pseudo/cube3
+        run: |
+          git remote add gitlab "https://oauth2:${GITLAB_TOKEN}@gitlab.com/${GITLAB_PROJECT}.git"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            git push gitlab "refs/tags/${GITHUB_REF_NAME}"
+          else
+            git push gitlab "HEAD:refs/heads/${GITHUB_REF_NAME}"
+          fi

@@ -6,18 +6,18 @@ default_install_hook_types: [pre-commit, commit-msg, pre-push]
 
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.5
+    rev: v0.17.7
     hooks:
       - id: ruff-check
         args: [ --fix ]
 
   - repo: https://github.com/psf/black-pre-commit-mirror
-    rev: 26.10.1
+    rev: 26.12.0
     hooks:
       - id: black
   # Vérifie que chaque message de commit respecte Conventional Commits
   - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.19.3
+    rev: v4.20.1
     hooks:
       - id: commitizen
         stages: [commit-msg]
@@ -38,3 +38,76 @@ repos:
       - id: no-commit-to-branch
         args: [--branch, main, --branch, dev]
       - id: detect-private-key
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  # Vérifie le Dockerfile avec la même version de Hadolint que la CI (Docker Desktop doit tourner)
+  - repo: local
+    hooks:
+      - id: hadolint
+        name: Hadolint (Dockerfile)
+        language: docker_image
+        entry: hadolint/hadolint:v2.17.0 hadolint --failure-threshold error
+        types: [dockerfile]
+
+  # ------------------------------------------------------------------
+  # Contrôles lourds, identiques à la CI (ci.yml)
+  #   pre-push : lancés automatiquement à chaque git push
+  #   manual   : lancés seulement à la demande, avec :
+  #     uv run pre-commit run --all-files --hook-stage manual
+  # ------------------------------------------------------------------
+  - repo: local
+    hooks:
+      # Job typecheck
+      - id: mypy
+        name: mypy (typecheck)
+        language: system
+        entry: uv run mypy
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push, manual]
+
+      # Job tests
+      - id: pytest
+        name: pytest + couverture >= 80 % (tests)
+        language: system
+        entry: uv run pytest -q
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push, manual]
+
+      # Job sca (1/2) : vulnérabilités connues des dépendances Python
+      - id: uv-export
+        name: export des dépendances (sca)
+        language: system
+        entry: uv export --format requirements-txt --no-emit-project --quiet -o requirements-audit.txt
+        pass_filenames: false
+        always_run: true
+        stages: [manual]
+      - id: pip-audit
+        name: pip-audit (sca)
+        language: system
+        entry: uvx pip-audit -r requirements-audit.txt --disable-pip --no-deps
+        pass_filenames: false
+        always_run: true
+        stages: [manual]
+
+      # Job sca (2/2) : Trivy, bloque sur CRITICAL
+      - id: trivy-fs
+        name: Trivy fs (sca)
+        language: docker_image
+        entry: aquasec/trivy:0.77.0 fs --cache-dir /tmp/trivy --scanners vuln,secret,misconfig --ignorefile .trivyignore --skip-dirs .venv --severity CRITICAL --exit-code 1 --quiet .
+        pass_filenames: false
+        always_run: true
+        stages: [manual]
+
+      # Job sast : Semgrep, mêmes règles que la CI
+      - id: semgrep
+        name: Semgrep (sast)
+        language: docker_image
+        entry: semgrep/semgrep semgrep scan --config p/python --config p/owasp-top-ten --exclude .venv --error --quiet --metrics off
+        pass_filenames: false
+        always_run: true
+        stages: [manual]
