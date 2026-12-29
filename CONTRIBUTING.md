@@ -6,7 +6,7 @@
 |---|---|---|
 | Développeur·se | Crée ses branches `feature/*`, ouvre les PR vers `dev` | Toute l'équipe |
 | Relecteur·rice | Relit et approuve les PR (1 approbation minimum) | emi-rou |
-| Responsable des releases | Ouvre la PR `dev` → `main`, lance `cz bump`, tague la version | JOJOK63 |
+| Responsable des releases | Lance le bouton « Promouvoir dev vers main », fait relire la PR de release, approuve la mise en production avec un second membre | JOJOK63 |
 
 Règles :
 - Un seul dépôt commun, et tous les membres y sont ajoutés comme collaborateurs.
@@ -136,34 +136,36 @@ BREAKING CHANGE: l'endpoint /items est supprimé
 
 ## 4. Release
 
-1. Partir de `dev` à jour :
-   ```bash
-   git switch dev && git pull
-   git switch -c release/x.y.z
-   ```
-2. Calculer et appliquer la version :
-   ```bash
-   uv run cz bump --dry-run    # vérifier la version proposée
-   uv run cz bump              # version, CHANGELOG.md, commit et tag vX.Y.Z, en une commande
-   git push -u origin release/x.y.z
-   ```
-3. PR `release/x.y.z → main`, mergée en **Create a merge commit** (pas de squash : le tag doit rester dans l'historique de `main`).
-4. Après le merge : `git push origin vX.Y.Z` → le workflow `release.yml` crée la release GitHub.
-5. Synchroniser `main` vers `dev` :
+La release est automatisée : on ne lance plus `cz bump` ni `git push` de tag à la main.
+
+1. Vérifier que la **CI de `dev` est verte** (onglet *Actions*).
+2. Lancer le bouton : *Actions* → **Promouvoir dev vers main** → *Run workflow* sur `dev`.
+   Le workflow `promote.yml` refuse si la CI de `dev` n'est pas verte. Sinon, il calcule la version avec Commitizen, crée `release/x.y.z` (version, `CHANGELOG.md`, commit `bump: …`) et ouvre la PR `chore(release): x.y.z` vers `main`.
+3. Sur cette PR, la CI complète tourne (contrôles, build, préprod, ZAP). Un relecteur l'approuve, puis on fusionne en **Create a merge commit** (pas de squash).
+4. Le push sur `main` déclenche `cd.yml` : toute la CI est rejouée sur `main`, puis le job **production** attend une approbation. Un membre autre que celui qui a lancé la release clique sur *Review deployments* → **Approve**.
+5. Après approbation, `cd.yml` ajoute le tag `vX.Y.Z` à l'image testée (même digest), la signe avec Cosign, puis crée le tag et la release GitHub (SBOM et rapport Trivy joints).
+6. Synchroniser `main` vers `dev` :
    - sur GitHub, *New pull request* avec `base: dev` ← `compare: main`, titre `chore: report de la release X.Y.Z dans dev` ;
    - CI verte, approbation, fusion en **Create a merge commit** ;
-   - en local : `git switch dev && git pull`, puis `git branch -d release/x.y.z` et `git fetch --prune`.
+   - en local : `git switch dev && git pull`, puis `git fetch --prune --tags`.
 
    Sans cette étape, `dev` reste sur l'ancienne version : la release suivante partirait d'un `pyproject.toml` et d'un `CHANGELOG.md` dépassés.
+
+**Retour arrière** : remettre en service l'image signée de la version précédente (`ghcr.io/cubeorganisation/cube3:vX.Y.Z`), toujours disponible dans *Packages*.
 
 ## 5. Hotfix
 
 Correction urgente d'un bug présent sur `main` :
 
 1. `git switch main && git pull`, puis `git switch -c hotfix/description`.
-2. Corriger avec un commit `fix: …`, puis `uv run cz bump` (version de correctif).
-3. PR `hotfix/… → main` (merge commit), puis `git push origin vX.Y.Z`.
-4. Synchroniser `main` vers `dev`, comme à l'étape 5 de la Release.
+2. Corriger avec un commit `fix: …`, puis mettre à jour la version sans créer de tag :
+   ```bash
+   uv run cz bump --files-only --yes          # pyproject.toml, uv.lock, CHANGELOG.md
+   git commit -am "bump: version X.Y.Z → X.Y.Z+1"
+   git push -u origin hotfix/description
+   ```
+3. PR `hotfix/… → main`, fusion en **Create a merge commit**. Le tag et la release sont créés par `cd.yml` après l'approbation, comme pour une release.
+4. Synchroniser `main` vers `dev`, comme à l'étape 6 de la Release.
 
 ## 6. Definition of Done
 
